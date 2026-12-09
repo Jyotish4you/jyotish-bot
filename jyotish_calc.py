@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import swisseph as swe
-from geopy.geocoders import Nominatim
+from geopy.geocoders import ArcGIS
 from timezonefinder import TimezoneFinder
 
 SIGNS = [
@@ -65,8 +65,8 @@ def resolve_location(city: str | None = None, lat: float | None = None, lon: flo
     if lat is None or lon is None:
         if not city:
             raise ValueError("Необходимо указать название города или координаты (lat, lon).")
-        geolocator = Nominatim(user_agent="jyotish_bot_geocoder")
-        location = geolocator.geocode(city, language="ru")
+        geolocator = ArcGIS(user_agent="jyotish_bot_geocoder")
+        location = geolocator.geocode(city)
         if not location:
             raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
         lat, lon = location.latitude, location.longitude
