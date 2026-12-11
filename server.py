@@ -31,17 +31,30 @@ def normalize_time(raw_time: str) -> str:
     return s
 
 
+def format_planet(p_name: str, p: dict) -> str:
+    retro = "R" if p["ретроградность"] else ""
+    return f"{p['знак']} {p['градус']}{retro}, {p['дом']} дом, накшатра {p['накшатра']}"
+
+
 @app.post("/leeloo/calculate")
 def calculate_for_leeloo(req: LeelooChartRequest):
     raw_time = (req.birth_time or "").strip().lower()
     unknown_markers = ("", "не знаю", "неизвестно", "хз", "не помню", "нет")
 
     if raw_time in unknown_markers:
+        req_msg = "Требуется уточнение по дате/городу"
         return {
             "chart_status": "need_rectification",
             "lagna_info": "Не определена (требуется ректификация)",
-            "moon_info": "Требуется уточнение по дате/городу",
+            "moon_info": req_msg,
             "sun_info": "Требуется уточнение",
+            "mars_info": req_msg,
+            "mercury_info": req_msg,
+            "jupiter_info": req_msg,
+            "venus_info": req_msg,
+            "saturn_info": req_msg,
+            "rahu_info": req_msg,
+            "ketu_info": req_msg,
             "planets_summary": "Точная сетка домов недоступна без времени рождения",
             "dasha_current": "Требуется точное время рождения"
         }
@@ -60,11 +73,12 @@ def calculate_for_leeloo(req: LeelooChartRequest):
     lagna = data["лагна"]
     moon = data["планеты"]["Луна"]
     sun = data["планеты"]["Солнце"]
+    planets = data["планеты"]
     cur_d = data["вимшоттари_даша"]["текущий_период"]
 
     other_planets = []
     for p_name in ("Марс", "Меркурий", "Юпитер", "Венера", "Сатурн", "Раху", "Кету"):
-        p = data["планеты"][p_name]
+        p = planets[p_name]
         retro = "R" if p["ретроградность"] else ""
         other_planets.append(
             f"{p_name}: {p['знак']} {p['градус']}{retro}, {p['дом']} дом, накшатра {p['накшатра']}"
@@ -81,6 +95,13 @@ def calculate_for_leeloo(req: LeelooChartRequest):
         "lagna_info": f"{lagna['знак']} {lagna['градус']}, накшатра {lagna['накшатра']} (пада {lagna['пада']}, упр. {lagna['управитель_накшатры']})",
         "moon_info": f"{moon['знак']} {moon['градус']}, {moon['дом']} дом, накшатра {moon['накшатра']} (пада {moon['пада']})",
         "sun_info": f"{sun['знак']} {sun['градус']}, {sun['дом']} дом, накшатра {sun['накшатра']}",
+        "mars_info": format_planet("Марс", planets["Марс"]),
+        "mercury_info": format_planet("Меркурий", planets["Меркурий"]),
+        "jupiter_info": format_planet("Юпитер", planets["Юпитер"]),
+        "venus_info": format_planet("Венера", planets["Венера"]),
+        "saturn_info": format_planet("Сатурн", planets["Сатурн"]),
+        "rahu_info": format_planet("Раху", planets["Раху"]),
+        "ketu_info": format_planet("Кету", planets["Кету"]),
         "planets_summary": " | ".join(other_planets),
         "dasha_current": dasha_str
     }
