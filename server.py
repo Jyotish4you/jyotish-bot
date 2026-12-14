@@ -46,7 +46,7 @@ def push_to_leeloo(person_id: str, result_payload: dict) -> dict:
     if not token or not clean_id:
         return {"skipped": True, "reason": "missing token or person_id"}
 
-    # Ключи ответа, которые записываем в текстовые поля ("Выражение" -> "TEXT")
+    # Ключи ответа, которые записываем в текстовые поля ("Выражение" -> "EXPRESSION")
     field_names = [
         "chart_status",
         "lagna_info",
