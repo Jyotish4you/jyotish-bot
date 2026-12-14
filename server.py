@@ -70,7 +70,7 @@ def push_to_leeloo(person_id: str, result_payload: dict) -> dict:
   for name in field_names:
     if name in result_payload and result_payload[name] is not None:
       custom_fields.append({
-          "type": "EXPRESSION",
+          "type": "TEXT",
           "name": name,
           "value": str(result_payload[name]),
       })
@@ -117,7 +117,6 @@ def calculate_for_leeloo(req: LeelooChartRequest):
             "saturn_info": req_msg,
             "rahu_info": req_msg,
             "ketu_info": req_msg,
-            "planets_summary": "Точная сетка домов недоступна без времени рождения",
             "dasha_current": "Требуется точное время рождения",
         }
         leeloo_sync = push_to_leeloo(resolved_person_id, payload)
