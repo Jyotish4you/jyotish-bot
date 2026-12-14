@@ -1,3 +1,5 @@
+import os
+import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from jyotish_calc import build_jyotish_chart
@@ -9,6 +11,8 @@ class LeelooChartRequest(BaseModel):
     birth_date: str = ""
     birth_time: str = ""
     birth_city: str = ""
+    PERSON_ID: str = ""
+    person_id: str = ""
 
 
 def normalize_date(raw_date: str) -> str:
@@ -36,14 +40,66 @@ def format_planet(p_name: str, p: dict) -> str:
     return f"{p['знак']} {p['градус']}{retro}, {p['дом']} дом, накшатра {p['накшатра']}"
 
 
+def push_to_leeloo(person_id: str, result_payload: dict) -> dict:
+    token = (os.environ.get("LEELOO_API_TOKEN") or "").strip()
+    clean_id = (person_id or "").strip()
+    if not token or not clean_id:
+        return {"skipped": True, "reason": "missing token or person_id"}
+
+    # Ключи ответа, которые записываем в текстовые поля ("Выражение" -> "TEXT")
+    field_names = [
+        "chart_status",
+        "lagna_info",
+        "moon_info",
+        "sun_info",
+        "mars_info",
+        "mercury_info",
+        "jupiter_info",
+        "venus_info",
+        "saturn_info",
+        "rahu_info",
+        "ketu_info",
+        "planets_summary",
+        "dasha_current",
+    ]
+
+    custom_fields = []
+    for name in field_names:
+        if name in result_payload and result_payload[name] is not None:
+            custom_fields.append({
+                "name": name,
+                "type": "TEXT",
+                "value": str(result_payload[name]),
+            })
+
+    url = f"https://api.leeloo.ai/api/v2/people/{clean_id}"
+    headers = {
+        "X-Leeloo-AuthToken": token,
+        "Content-Type": "application/json",
+    }
+    body = {"custom_fields": custom_fields}
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.put(url, headers=headers, json=body)
+        return {
+            "status_code": resp.status_code,
+            "ok": 200 <= resp.status_code < 300,
+            "response_text": resp.text[:500],
+        }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 @app.post("/leeloo/calculate")
 def calculate_for_leeloo(req: LeelooChartRequest):
     raw_time = (req.birth_time or "").strip().lower()
     unknown_markers = ("", "не знаю", "неизвестно", "хз", "не помню", "нет")
+    resolved_person_id = (req.PERSON_ID or req.person_id or "").strip()
 
     if raw_time in unknown_markers:
         req_msg = "Требуется уточнение по дате/городу"
-        return {
+        payload = {
             "chart_status": "need_rectification",
             "lagna_info": "Не определена (требуется ректификация)",
             "moon_info": req_msg,
@@ -56,8 +112,10 @@ def calculate_for_leeloo(req: LeelooChartRequest):
             "rahu_info": req_msg,
             "ketu_info": req_msg,
             "planets_summary": "Точная сетка домов недоступна без времени рождения",
-            "dasha_current": "Требуется точное время рождения"
+            "dasha_current": "Требуется точное время рождения",
         }
+        leeloo_sync = push_to_leeloo(resolved_person_id, payload)
+        return {**payload, "leeloo_sync": leeloo_sync}
 
     try:
         iso_date = normalize_date(req.birth_date)
@@ -65,7 +123,7 @@ def calculate_for_leeloo(req: LeelooChartRequest):
         data = build_jyotish_chart(
             birth_date=iso_date,
             birth_time=hh_mm,
-            city=req.birth_city.strip()
+            city=req.birth_city.strip(),
         )
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Ошибка расчета: {e}")
@@ -90,7 +148,7 @@ def calculate_for_leeloo(req: LeelooChartRequest):
         if cur_d else "Не определен"
     )
 
-    return {
+    payload = {
         "chart_status": "ok",
         "debug_tz": data["исходные_данные"]["часовой_пояс"],
         "debug_coords": str(data["исходные_данные"]["координаты"]),
@@ -106,5 +164,8 @@ def calculate_for_leeloo(req: LeelooChartRequest):
         "rahu_info": format_planet("Раху", planets["Раху"]),
         "ketu_info": format_planet("Кету", planets["Кету"]),
         "planets_summary": " | ".join(other_planets),
-        "dasha_current": dasha_str
+        "dasha_current": dasha_str,
     }
+
+    leeloo_sync = push_to_leeloo(resolved_person_id, payload)
+    return {**payload, "leeloo_sync": leeloo_sync}
