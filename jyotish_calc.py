@@ -34,7 +34,7 @@ PLANETS = {
     "Юпитер": swe.JUPITER,
     "Венера": swe.VENUS,
     "Сатурн": swe.SATURN,
-    "Раху": swe.MEAN_NODE,  # Средний узел (стандарт традиции Парашары и JHora)
+    "Раху": swe.TRUE_NODE,  # Средний узел (стандарт традиции Парашары и JHora)
 }
 
 DAYS_PER_YEAR = 365.25
@@ -184,7 +184,7 @@ def build_jyotish_chart(
         }
 
     # Расчет Кету (строго напротив Раху)
-    rahu_xx, _ = swe.calc_ut(jd_ut, swe.MEAN_NODE, swe.FLG_SIDEREAL)
+    rahu_xx, _ = swe.calc_ut(jd_ut, swe.TRUE_NODE, swe.FLG_SIDEREAL)
     ketu_lon = (rahu_xx[0] + 180.0) % 360.0
     ketu_sign_idx = int(ketu_lon // 30)
     chart_planets["Кету"] = {
