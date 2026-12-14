@@ -1,3 +1,4 @@
+from functools import lru_cache
 import json
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -36,7 +37,7 @@ PLANETS = {
     "Раху": swe.MEAN_NODE,  # Средний узел (стандарт традиции Парашары и JHora)
 }
 
-DAYS_PER_YEAR = 365.2425
+DAYS_PER_YEAR = 365.25
 
 
 def format_deg(deg: float) -> str:
@@ -61,15 +62,20 @@ def get_nakshatra_info(lon_deg: float) -> dict:
     }
 
 
+@lru_cache(maxsize=512)
+def _geocode_city(city: str) -> tuple[float, float]:
+    geolocator = ArcGIS(user_agent="jyotish_bot_geocoder", timeout=10)
+    location = geolocator.geocode(city)
+    if not location:
+        raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
+    return float(location.latitude), float(location.longitude)
+
+
 def resolve_location(city: str | None = None, lat: float | None = None, lon: float | None = None) -> tuple[float, float, str]:
     if lat is None or lon is None:
         if not city:
             raise ValueError("Необходимо указать название города или координаты (lat, lon).")
-        geolocator = ArcGIS(user_agent="jyotish_bot_geocoder")
-        location = geolocator.geocode(city)
-        if not location:
-            raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
-        lat, lon = location.latitude, location.longitude
+        lat, lon = _geocode_city(city.strip())
 
     tf = TimezoneFinder()
     tz_name = tf.timezone_at(lat=lat, lng=lon)
@@ -136,9 +142,9 @@ def build_jyotish_chart(
 ) -> dict:
     lat, lon, tz_name = resolve_location(city=city, lat=lat, lon=lon)
 
-    local_dt = datetime.strptime(f"{birth_date} {birth_time}", "%Y-%m-%d %H:%M").replace(
-        tzinfo=ZoneInfo(tz_name)
-    )
+    naive_dt = datetime.strptime(f"{birth_date} {birth_time}", "%Y-%m-%d %H:%M")
+    tz = ZoneInfo(tz_name)
+    local_dt = naive_dt.replace(tzinfo=tz, fold=0)
     utc_dt = local_dt.astimezone(timezone.utc)
     utc_offset = local_dt.strftime("%z")
 
@@ -167,7 +173,7 @@ def build_jyotish_chart(
 
         sign_idx = int(lon_deg // 30)
         house = (sign_idx - lagna_sign_idx) % 12 + 1
-        is_retro = speed < 0 and name not in ("Солнце", "Луна", "Раху")
+        is_retro = True if name == "Раху" else (speed < 0 and name not in ("Солнце", "Луна"))
 
         chart_planets[name] = {
             "знак": SIGNS[sign_idx],
