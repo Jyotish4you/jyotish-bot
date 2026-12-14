@@ -42,7 +42,7 @@ DAYS_PER_YEAR = 365.25
 
 def format_deg(deg: float) -> str:
     d = int(deg)
-    m = int(round((deg - d) * 60))
+   m = int((deg - d) * 60)
     if m == 60:
         d += 1
         m = 0
