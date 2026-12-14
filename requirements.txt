@@ -3,3 +3,4 @@ uvicorn
 pyswisseph
 timezonefinder
 geopy
+httpx
