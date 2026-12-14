@@ -41,58 +41,64 @@ def format_planet(p_name: str, p: dict) -> str:
 
 
 def push_to_leeloo(person_id: str, result_payload: dict) -> dict:
-    token = (os.environ.get("LEELOO_API_TOKEN") or "").strip()
-    clean_id = (person_id or "").strip()
-    if not token or not clean_id:
-        return {"skipped": True, "reason": "missing token or person_id"}
+  token = (os.environ.get("LEELOO_API_TOKEN") or "").strip()
+  clean_id = (person_id or "").strip()
+  if not token or not clean_id:
+    print(
+        "LEELOO_SKIPPED:",
+        {"has_token": bool(token), "person_id": clean_id},
+        flush=True,
+    )
+    return {"skipped": True, "reason": "missing token or person_id"}
 
-    # Ключи ответа, которые записываем в текстовые поля ("Выражение" -> "EXPRESSION")
-    field_names = [
-        "chart_status",
-        "lagna_info",
-        "moon_info",
-        "sun_info",
-        "mars_info",
-        "mercury_info",
-        "jupiter_info",
-        "venus_info",
-        "saturn_info",
-        "rahu_info",
-        "ketu_info",
-        "planets_summary",
-        "dasha_current",
-    ]
+  field_names = [
+      "chart_status",
+      "lagna_info",
+      "moon_info",
+      "sun_info",
+      "mars_info",
+      "mercury_info",
+      "jupiter_info",
+      "venus_info",
+      "saturn_info",
+      "rahu_info",
+      "ketu_info",
+      "dasha_current",
+  ]
 
-    custom_fields = []
-    for name in field_names:
-        if name in result_payload and result_payload[name] is not None:
-            custom_fields.append({
-                "name": name,
-                "type": "TEXT",
-                "value": str(result_payload[name]),
-            })
+  custom_fields = []
+  for name in field_names:
+    if name in result_payload and result_payload[name] is not None:
+      custom_fields.append({
+          "type": "EXPRESSION",
+          "name": name,
+          "value": str(result_payload[name]),
+      })
 
-    url = f"https://api.leeloo.ai/api/v2/people/{clean_id}"
-    headers = {
-        "X-Leeloo-AuthToken": token,
-        "Content-Type": "application/json",
+  url = f"https://api.leeloo.ai/api/v2/people/{clean_id}"
+  headers = {
+      "X-Leeloo-AuthToken": token,
+      "Content-Type": "application/json",
+  }
+  body = {"custom_fields": custom_fields}
+
+  try:
+    with httpx.Client(timeout=10.0) as client:
+      resp = client.put(url, headers=headers, json=body)
+    print("LEELOO_PUT:", resp.status_code, resp.text[:500], flush=True)
+    return {
+        "status_code": resp.status_code,
+        "ok": 200 <= resp.status_code < 300,
+        "response_text": resp.text[:500],
     }
-    body = {"custom_fields": custom_fields}
-
-    try:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.put(url, headers=headers, json=body)
-        return {
-            "status_code": resp.status_code,
-            "ok": 200 <= resp.status_code < 300,
-            "response_text": resp.text[:500],
-        }
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+  except Exception as e:
+    print("LEELOO_ERROR:", str(e), flush=True)
+    return {"ok": False, "error": str(e)}
 
 
 @app.post("/leeloo/calculate")
 def calculate_for_leeloo(req: LeelooChartRequest):
+    print("INCOMING:", req.model_dump(), flush=True)
     raw_time = (req.birth_time or "").strip().lower()
     unknown_markers = ("", "не знаю", "неизвестно", "хз", "не помню", "нет")
     resolved_person_id = (req.PERSON_ID or req.person_id or "").strip()
