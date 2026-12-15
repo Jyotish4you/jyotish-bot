@@ -69,10 +69,17 @@ def push_to_leeloo(person_id: str, result_payload: dict) -> dict:
   custom_fields = []
   for name in field_names:
     if name in result_payload and result_payload[name] is not None:
+      val_str = str(result_payload[name])
+      if len(val_str) > 255:
+        print(
+            f"LEELOO_TRUNCATED: {name} length {len(val_str)} > 255",
+            flush=True,
+        )
+        val_str = val_str[:255]
       custom_fields.append({
-          "type": "TEXT",
+          "type": "KEYWORD",
           "name": name,
-          "value": str(result_payload[name]),
+          "value": val_str,
       })
 
   url = f"https://api.leeloo.ai/api/v2/people/{clean_id}"
