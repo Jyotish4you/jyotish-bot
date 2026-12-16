@@ -1,4 +1,5 @@
 import os
+import re
 import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -33,6 +34,42 @@ def normalize_time(raw_time: str) -> str:
     if len(parts) >= 2:
         return f"{int(parts[0]):02d}:{int(parts[1]):02d}"
     return s
+
+CITY_FALLBACK_QUERIES = {
+    "апатиты": "Апатиты, Мурманская область, Россия",
+    "железногорск, красноярский край": "Красноярск, Россия",
+    "железногорск": "Железногорск, Красноярский край, Россия",
+    "красноярск-26": "Красноярск, Россия",
+    "зеленогорск, красноярский край": "Зеленогорск, Красноярский край, Россия",
+    "северск": "Томск, Россия",
+    "озёрск": "Челябинск, Россия",
+    "озерск": "Челябинск, Россия",
+    "снежинск": "Челябинск, Россия",
+    "саров": "Нижний Новгород, Россия",
+}
+
+
+def build_city_candidates(raw_city: str) -> list[str]:
+    cleaned = re.sub(r"\s+", " ", (raw_city or "").strip())
+    if not cleaned:
+        return []
+
+    lowered = cleaned.lower()
+    candidates = [cleaned]
+
+    for key, fallback in CITY_FALLBACK_QUERIES.items():
+        if key in lowered and fallback not in candidates:
+            candidates.append(fallback)
+
+    parts = [p.strip() for p in cleaned.split(",") if p.strip()]
+    if len(parts) >= 2:
+        pair = f"{parts[0]}, {parts[1]}"
+        if pair not in candidates:
+            candidates.append(pair)
+    if parts and parts[0] not in candidates:
+        candidates.append(parts[0])
+
+    return candidates
 
 
 def format_planet(p_name: str, p: dict) -> str:
