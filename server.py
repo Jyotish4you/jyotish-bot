@@ -35,17 +35,9 @@ def normalize_time(raw_time: str) -> str:
         return f"{int(parts[0]):02d}:{int(parts[1]):02d}"
     return s
 
-CITY_FALLBACK_QUERIES = {
-    "апатиты": "Апатиты, Мурманская область, Россия",
-    "железногорск, красноярский край": "Красноярск, Россия",
-    "железногорск": "Железногорск, Красноярский край, Россия",
-    "красноярск-26": "Красноярск, Россия",
-    "зеленогорск, красноярский край": "Зеленогорск, Красноярский край, Россия",
-    "северск": "Томск, Россия",
-    "озёрск": "Челябинск, Россия",
-    "озерск": "Челябинск, Россия",
-    "снежинск": "Челябинск, Россия",
-    "саров": "Нижний Новгород, Россия",
+
+CITY_COORDS_FALLBACK = {
+    "апатиты": (67.58267, 33.41339),
 }
 
 
@@ -54,12 +46,7 @@ def build_city_candidates(raw_city: str) -> list[str]:
     if not cleaned:
         return []
 
-    lowered = cleaned.lower()
     candidates = [cleaned]
-
-    for key, fallback in CITY_FALLBACK_QUERIES.items():
-        if key in lowered and fallback not in candidates:
-            candidates.append(fallback)
 
     parts = [p.strip() for p in cleaned.split(",") if p.strip()]
     if len(parts) >= 2:
@@ -169,11 +156,38 @@ def calculate_for_leeloo(req: LeelooChartRequest):
     try:
         iso_date = normalize_date(req.birth_date)
         hh_mm = normalize_time(req.birth_time)
-        data = build_jyotish_chart(
-            birth_date=iso_date,
-            birth_time=hh_mm,
-            city=req.birth_city.strip(),
-        )
+        candidates = build_city_candidates(req.birth_city)
+        if not candidates:
+            raise ValueError("Не указан город рождения")
+
+        data = None
+        last_err = None
+        for city_query in candidates:
+            try:
+                data = build_jyotish_chart(
+                    birth_date=iso_date,
+                    birth_time=hh_mm,
+                    city=city_query,
+                )
+                break
+            except Exception as err:
+                last_err = err
+                continue
+
+        if data is None:
+            lowered_city = req.birth_city.strip().lower()
+            for key, coords in CITY_COORDS_FALLBACK.items():
+                if key in lowered_city:
+                    data = build_jyotish_chart(
+                        birth_date=iso_date,
+                        birth_time=hh_mm,
+                        lat=coords[0],
+                        lon=coords[1],
+                    )
+                    break
+
+        if data is None:
+            raise last_err or ValueError(f"Не удалось рассчитать карту для города: {req.birth_city}")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Ошибка расчета: {e}")
 
