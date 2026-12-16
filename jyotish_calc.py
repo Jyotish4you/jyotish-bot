@@ -1,10 +1,11 @@
 from functools import lru_cache
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import swisseph as swe
-from geopy.geocoders import ArcGIS
+from geopy.geocoders import ArcGIS, Nominatim
 from timezonefinder import TimezoneFinder
 
 SIGNS = [
@@ -34,10 +35,11 @@ PLANETS = {
     "Юпитер": swe.JUPITER,
     "Венера": swe.VENUS,
     "Сатурн": swe.SATURN,
-    "Раху": swe.TRUE_NODE,  # Средний узел (стандарт традиции Парашары и JHora)
+    "Раху": swe.TRUE_NODE,
 }
 
 DAYS_PER_YEAR = 365.25
+_TF = TimezoneFinder()
 
 
 def format_deg(deg: float) -> str:
@@ -62,13 +64,64 @@ def get_nakshatra_info(lon_deg: float) -> dict:
     }
 
 
-@lru_cache(maxsize=512)
+def _build_query_variants(raw_city: str) -> list[str]:
+    cleaned = re.sub(r"\s+", " ", (raw_city or "").strip())
+    if not cleaned:
+        return []
+
+    no_prefixes = re.sub(
+        r"\b(г\.?|город|пгт|пос\.?|посёлок|поселок|с\.?|село|дер\.?|деревня|р-н|район|обл\.?|область|край|респ\.?|республика)\b",
+        " ",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    no_prefixes = re.sub(r"\s*,\s*", ", ", no_prefixes)
+    no_prefixes = re.sub(r"(,\s*){2,}", ", ", no_prefixes).strip(" ,")
+
+    variants: list[str] = []
+    for candidate in (cleaned, no_prefixes):
+        if candidate and candidate not in variants:
+            variants.append(candidate)
+
+        parts = [p.strip() for p in candidate.split(",") if p.strip()]
+        if len(parts) >= 2:
+            pair = f"{parts[0]}, {parts[1]}"
+            if pair not in variants:
+                variants.append(pair)
+            city_country = f"{parts[0]}, {parts[-1]}"
+            if city_country not in variants:
+                variants.append(city_country)
+        if parts and parts[0] not in variants:
+            variants.append(parts[0])
+
+    return variants
+
+
+@lru_cache(maxsize=1024)
 def _geocode_city(city: str) -> tuple[float, float]:
-    geolocator = ArcGIS(user_agent="jyotish_bot_geocoder", timeout=10)
-    location = geolocator.geocode(city)
-    if not location:
-        raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
-    return float(location.latitude), float(location.longitude)
+    queries = _build_query_variants(city)
+    if not queries:
+        raise ValueError("Не указан город рождения.")
+
+    arcgis = ArcGIS(user_agent="jyotish_bot_geocoder", timeout=8)
+    for q in queries:
+        try:
+            location = arcgis.geocode(q)
+            if location:
+                return float(location.latitude), float(location.longitude)
+        except Exception:
+            continue
+
+    nominatim = Nominatim(user_agent="jyotish_bot_leeloo_v1", timeout=8)
+    for q in queries:
+        try:
+            location = nominatim.geocode(q)
+            if location:
+                return float(location.latitude), float(location.longitude)
+        except Exception:
+            continue
+
+    raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
 
 
 def resolve_location(city: str | None = None, lat: float | None = None, lon: float | None = None) -> tuple[float, float, str]:
@@ -77,8 +130,7 @@ def resolve_location(city: str | None = None, lat: float | None = None, lon: flo
             raise ValueError("Необходимо указать название города или координаты (lat, lon).")
         lat, lon = _geocode_city(city.strip())
 
-    tf = TimezoneFinder()
-    tz_name = tf.timezone_at(lat=lat, lng=lon)
+    tz_name = _TF.timezone_at(lat=lat, lng=lon)
     if not tz_name:
         raise ValueError("Не удалось определить часовой пояс по координатам.")
     return lat, lon, tz_name
@@ -151,11 +203,9 @@ def build_jyotish_chart(
     hour_decimal = utc_dt.hour + utc_dt.minute / 60.0 + utc_dt.second / 3600.0
     jd_ut = swe.julday(utc_dt.year, utc_dt.month, utc_dt.day, hour_decimal)
 
-    # Установка сидерического режима Лахири
     swe.set_sid_mode(swe.SIDM_LAHIRI)
     ayanamsa = swe.get_ayanamsa_ut(jd_ut)
 
-    # Расчет Лагны (Асцендента)
     _, ascmc = swe.houses(jd_ut, lat, lon, b"P")
     lagna_lon = (ascmc[0] - ayanamsa) % 360.0
     lagna_sign_idx = int(lagna_lon // 30)
@@ -183,7 +233,6 @@ def build_jyotish_chart(
             **get_nakshatra_info(lon_deg)
         }
 
-    # Расчет Кету (строго напротив Раху)
     rahu_xx, _ = swe.calc_ut(jd_ut, swe.TRUE_NODE, swe.FLG_SIDEREAL)
     ketu_lon = (rahu_xx[0] + 180.0) % 360.0
     ketu_sign_idx = int(ketu_lon // 30)
@@ -216,10 +265,9 @@ def build_jyotish_chart(
 
 
 if __name__ == "__main__":
-    # Пример вызова
     result = build_jyotish_chart(
         birth_date="1983-08-12",
         birth_time="07:15",
-        city="Нальчик"
+        city="Апатиты"
     )
     print(json.dumps(result, ensure_ascii=False, indent=2))
