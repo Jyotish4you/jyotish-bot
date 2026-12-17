@@ -13,6 +13,21 @@ SIGNS = [
     "Весы", "Скорпион", "Стрелец", "Козерог", "Водолей", "Рыбы"
 ]
 
+SIGN_LORDS = {
+    "Овен": "Марс",
+    "Телец": "Венера",
+    "Близнецы": "Меркурий",
+    "Рак": "Луна",
+    "Лев": "Солнце",
+    "Дева": "Меркурий",
+    "Весы": "Венера",
+    "Скорпион": "Марс",
+    "Стрелец": "Юпитер",
+    "Козерог": "Сатурн",
+    "Водолей": "Сатурн",
+    "Рыбы": "Юпитер",
+}
+
 NAKSHATRAS = [
     "Ашвини", "Бхарани", "Криттика", "Рохини", "Мригашира", "Ардра",
     "Пунарвасу", "Пушья", "Ашлеша", "Магха", "Пурва Пхалгуни", "Уттара Пхалгуни",
@@ -224,6 +239,8 @@ def build_jyotish_chart(
 
     lagna_lon = (asc_tropical - ayanamsa) % 360.0
     lagna_sign_idx = int(lagna_lon // 30)
+    lagna_sign_name = SIGNS[lagna_sign_idx]
+    lagna_lord = SIGN_LORDS[lagna_sign_name]
 
     chart_planets = {}
     moon_lon = 0.0
@@ -270,19 +287,6 @@ def build_jyotish_chart(
             "система": "Джйотиш (Сидерический, Лахири, Знак=Дом)"
         },
         "лагна": {
-            "знак": SIGNS[lagna_sign_idx],
+            "знак": lagna_sign_name,
             "градус": format_deg(lagna_lon % 30.0),
-            **get_nakshatra_info(lagna_lon)
-        },
-        "планеты": chart_planets,
-        "вимшоттари_даша": dashas
-    }
-
-
-if __name__ == "__main__":
-    result = build_jyotish_chart(
-        birth_date="1983-08-12",
-        birth_time="07:15",
-        city="Апатиты"
-    )
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+            "
