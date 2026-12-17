@@ -69,8 +69,10 @@ def _build_query_variants(raw_city: str) -> list[str]:
     if not cleaned:
         return []
 
+    cleaned = re.sub(r"[’ʼ`´]", "'", cleaned)
+
     no_prefixes = re.sub(
-        r"\b(г\.?|город|пгт|пос\.?|посёлок|поселок|с\.?|село|дер\.?|деревня|р-н|район|обл\.?|область|край|респ\.?|республика)\b",
+        r"\b(г\.?|город|м\.?|місто|пгт|смт|пос\.?|посёлок|поселок|с\.?|село|дер\.?|деревня|р-н|район|обл\.?|область|край|респ\.?|республика)\b",
         " ",
         cleaned,
         flags=re.IGNORECASE,
@@ -105,21 +107,23 @@ def _geocode_city(city: str) -> tuple[float, float]:
 
     arcgis = ArcGIS(user_agent="jyotish_bot_geocoder", timeout=8)
     for q in queries:
-        try:
-            location = arcgis.geocode(q)
-            if location:
-                return float(location.latitude), float(location.longitude)
-        except Exception:
-            continue
+        for lang in ("uk", None):
+            try:
+                location = arcgis.geocode(q, language=lang) if lang else arcgis.geocode(q)
+                if location:
+                    return float(location.latitude), float(location.longitude)
+            except Exception:
+                continue
 
     nominatim = Nominatim(user_agent="jyotish_bot_leeloo_v1", timeout=8)
     for q in queries:
-        try:
-            location = nominatim.geocode(q)
-            if location:
-                return float(location.latitude), float(location.longitude)
-        except Exception:
-            continue
+        for lang in ("uk", None):
+            try:
+                location = nominatim.geocode(q, language=lang) if lang else nominatim.geocode(q)
+                if location:
+                    return float(location.latitude), float(location.longitude)
+            except Exception:
+                continue
 
     raise ValueError(f"Город '{city}' не найден. Уточните населенный пункт.")
 
