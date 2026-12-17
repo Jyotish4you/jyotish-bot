@@ -289,4 +289,18 @@ def build_jyotish_chart(
         "лагна": {
             "знак": lagna_sign_name,
             "градус": format_deg(lagna_lon % 30.0),
-            "
+            "управитель_знака": lagna_lord,
+            **get_nakshatra_info(lagna_lon)
+        },
+        "планеты": chart_planets,
+        "вимшоттари_даша": dashas
+    }
+
+
+if __name__ == "__main__":
+    result = build_jyotish_chart(
+        birth_date="1983-08-12",
+        birth_time="07:15",
+        city="Апатиты"
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2))
