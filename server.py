@@ -213,12 +213,18 @@ def calculate_for_leeloo(req: LeelooChartRequest):
         if cur_d else "Не определен"
     )
 
+    lagna_lord = lagna.get("управитель_знака")
+    lagna_lord_part = f" (Лагнеш: {lagna_lord})" if lagna_lord else ""
+
     payload = {
         "chart_status": "ok",
         "debug_tz": data["исходные_данные"]["часовой_пояс"],
         "debug_coords": str(data["исходные_данные"]["координаты"]),
         "debug_utc": f"{data['исходные_данные']['дата_местная']} {data['исходные_данные']['время_местное']}",
-        "lagna_info": f"{lagna['знак']} {lagna['градус']}, накшатра {lagna['накшатра']} (пада {lagna['пада']}, упр. {lagna['управитель_накшатры']})",
+        "lagna_info": (
+            f"{lagna['знак']} {lagna['градус']}{lagna_lord_part}, "
+            f"накшатра {lagna['накшатра']} (пада {lagna['пада']}, упр. накшатры {lagna['управитель_накшатры']})"
+        ),
         "moon_info": f"{moon['знак']} {moon['градус']}, {moon['дом']} дом, накшатра {moon['накшатра']} (пада {moon['пада']})",
         "sun_info": f"{sun['знак']} {sun['градус']}, {sun['дом']} дом, накшатра {sun['накшатра']}",
         "mars_info": format_planet("Марс", planets["Марс"]),
