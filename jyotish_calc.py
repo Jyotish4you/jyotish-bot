@@ -206,8 +206,19 @@ def build_jyotish_chart(
     swe.set_sid_mode(swe.SIDM_LAHIRI)
     ayanamsa = swe.get_ayanamsa_ut(jd_ut)
 
-    _, ascmc = swe.houses(jd_ut, lat, lon, b"P")
-    lagna_lon = (ascmc[0] - ayanamsa) % 360.0
+    # Расчет Лагны (Асцендента) с защитой для высоких широт
+    try:
+        _, ascmc = swe.houses(jd_ut, lat, lon, b"P")
+        asc_tropical = ascmc[0]
+    except Exception:
+        try:
+            _, ascmc = swe.houses(jd_ut, lat, lon, b"O")
+            asc_tropical = ascmc[0]
+        except Exception:
+            _, ascmc, _ = swe.houses_armc(0.0, lat, 23.44, b"O")
+            asc_tropical = ascmc[0]
+
+    lagna_lon = (asc_tropical - ayanamsa) % 360.0
     lagna_sign_idx = int(lagna_lon // 30)
 
     chart_planets = {}
